@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受付スキャン</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root { --bg:#eef4f1; --ink:#17302a; --ok:#1f7a4d; --ng:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10201b; --ink:#e6f1ed; --ok:#58c58f; --ng:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink);
+         font-family:"Hiragino Sans","Noto Sans JP",sans-serif; padding:16px; text-align:center; }
+  h1 { font-size:1.4rem; margin:8px 0 16px; }
+  #reader { max-width:520px; margin:0 auto; }
+  #result { margin:20px auto 0; max-width:520px; min-height:120px; font-size:2rem; font-weight:700; }
+  #result.ok { color:var(--ok); }
+  #result.ng { color:var(--ng); font-size:1.4rem; }
+  #result small { display:block; font-size:1rem; font-weight:400; color:var(--ink); }
+</style>
+</head>
+<body>
+<h1>QRをカメラにかざしてください</h1>
+<div id="reader"></div>
+<div id="result" aria-live="polite"></div>
+<script>
+  // ★ ここをGASのウェブアプリURLに書き換える
+  var GAS_URL = 'https://script.google.com/macros/s/AKfycbyabQizJSrZtevfhONNdnmJ-cKIPk9V5YVgeov1YtWasCXbY4VugYDpL-eB_b5i7t85Zw/exec';
+
+  // スタッフキーは初回のみ「scan.html#key=○○○」で開くと端末に保存される
+  var m = location.hash.match(/key=([^&]+)/);
+  if (m) { localStorage.setItem('staffKey', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname); }
+  var STAFF_KEY = localStorage.getItem('staffKey') || '';
+
+  var busy = false;
+  var resultEl = document.getElementById('result');
+
+  function show(cls, html) { resultEl.className = cls; resultEl.innerHTML = html; }
+
+  async function onScan(text) {
+    if (busy) return;
+    busy = true;
+    try {
+      var res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'scan', token: text, key: STAFF_KEY }) });
+      var data = await res.json();
+      if (data.ok) show('ok', '受付しました<small>診察券番号 ' + data.number + '</small>');
+      else show('ng', data.error);
+    } catch (e) {
+      show('ng', '通信できませんでした。もう一度かざしてください');
+    }
+    setTimeout(function () { busy = false; show('', ''); }, 4000);
+  }
+
+  var scanner = new Html5Qrcode('reader');
+  scanner.start({ facingMode: 'user' }, { fps: 10, qrbox: 260 }, onScan)
+    .catch(function () { show('ng', 'カメラを開けません。ブラウザのカメラ許可を確認してください'); });
+</script>
+</body>
+</html>

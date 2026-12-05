@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>電子診察券</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root { --bg:#eef4f1; --ink:#17302a; --line:#2f7d6b; --ng:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10201b; --ink:#e6f1ed; --line:#5fb9a3; --ng:#b3261e; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--ink);
+         font-family:"Hiragino Sans","Noto Sans JP",sans-serif; padding:16px; }
+  .card { width:100%; max-width:340px; background:#fff; color:#17302a; border-radius:20px;
+          border-top:10px solid var(--line); padding:24px; text-align:center; box-shadow:0 4px 18px rgba(0,0,0,.12); }
+  h1 { margin:0 0 4px; font-size:1.25rem; }
+  p { margin:0 0 16px; font-size:.9rem; }
+  label { display:block; text-align:left; font-size:.85rem; margin:12px 0 4px; }
+  input { width:100%; font-size:1.2rem; padding:10px; border:1px solid #9bb5ad; border-radius:10px; }
+  button { margin-top:16px; width:100%; font-size:1.05rem; padding:12px; border:0; border-radius:10px;
+           background:#2f7d6b; color:#fff; font-weight:600; }
+  button.sub { background:transparent; color:#2f7d6b; text-decoration:underline; font-weight:400; margin-top:8px; font-size:.9rem; }
+  #qr { display:flex; justify-content:center; }
+  #qr img, #qr canvas { max-width:100%; height:auto; }
+  #err { color:var(--ng); font-weight:600; min-height:1.2em; margin-top:12px; font-size:.9rem; }
+  [hidden] { display:none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>電子診察券</h1>
+
+  <section id="form" hidden>
+    <p>初回だけ、診察券番号と電話番号の下4桁を入力してください</p>
+    <label for="number">診察券番号(数字)</label>
+    <input id="number" inputmode="numeric" maxlength="5" autocomplete="off">
+    <label for="last4">電話番号の下4桁</label>
+    <input id="last4" inputmode="numeric" maxlength="4" autocomplete="off">
+    <button id="submit">QRを表示する</button>
+  </section>
+
+  <section id="show" hidden>
+    <p>受付のタブレットにQRをかざしてください</p>
+    <div id="qr"></div>
+    <button class="sub" id="reset">別の診察券を表示する</button>
+  </section>
+
+  <p id="err" role="alert"></p>
+</main>
+<script>
+  // ★ ここをGASのウェブアプリURLに書き換える
+  var GAS_URL = 'https://script.google.com/macros/s/AKfycbyabQizJSrZtevfhONNdnmJ-cKIPk9V5YVgeov1YtWasCXbY4VugYDpL-eB_b5i7t85Zw/exec';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function showQr(token) {
+    $('form').hidden = true;
+    $('show').hidden = false;
+    $('qr').innerHTML = '';
+    new QRCode($('qr'), { text: token, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+  }
+
+  function showForm() {
+    $('show').hidden = true;
+    $('form').hidden = false;
+  }
+
+  function saved() { try { return localStorage.getItem('cardToken'); } catch (e) { return null; } }
+
+  $('submit').addEventListener('click', async function () {
+    $('err').textContent = '';
+    var number = $('number').value.trim();
+    var last4 = $('last4').value.trim();
+    if (!/^\d{1,5}$/.test(number) || !/^\d{4}$/.test(last4)) {
+      $('err').textContent = '診察券番号(数字)と電話番号の下4桁を入力してください';
+      return;
+    }
+    $('submit').disabled = true;
+    try {
+      var res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'issue', number: number, last4: last4 }) });
+      var data = await res.json();
+      if (data.ok) {
+        try { localStorage.setItem('cardToken', data.token); } catch (e) {}
+        showQr(data.token);
+      } else {
+        $('err').textContent = data.error;
+      }
+    } catch (e) {
+      $('err').textContent = '通信できませんでした。電波の良い場所でもう一度お試しください';
+    }
+    $('submit').disabled = false;
+  });
+
+  $('reset').addEventListener('click', function () {
+    try { localStorage.removeItem('cardToken'); } catch (e) {}
+    $('err').textContent = '';
+    showForm();
+  });
+
+  var t = saved();
+  if (t) showQr(t); else showForm();
+</script>
+</body>
+</html>
