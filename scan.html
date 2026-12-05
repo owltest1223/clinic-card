@@ -5,27 +5,48 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>受付スキャン</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-  :root { --bg:#eef4f1; --ink:#17302a; --ok:#1f7a4d; --ng:#b3261e; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#10201b; --ink:#e6f1ed; --ok:#58c58f; --ng:#ff8a80; } }
+  :root { --bg:#eef4f1; --ink:#17302a; --ok:#1f7a4d; --ng:#b3261e; --line:#2f7d6b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10201b; --ink:#e6f1ed; --ok:#58c58f; --ng:#ff8a80; --line:#5fb9a3; } }
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink);
-         font-family:"Hiragino Sans","Noto Sans JP",sans-serif; padding:16px; text-align:center; }
-  h1 { font-size:1.4rem; margin:8px 0 16px; }
-  #reader { max-width:520px; margin:0 auto; }
-  #result { margin:20px auto 0; max-width:520px; min-height:120px; font-size:2rem; font-weight:700; }
+         font-family:"Hiragino Sans","Noto Sans JP",sans-serif; padding:20px; text-align:center; }
+  .lead { font-size:1.35rem; line-height:1.7; margin:8px auto 20px; max-width:760px; }
+  .row { display:flex; flex-wrap:wrap; justify-content:center; gap:28px; align-items:flex-start; }
+  .panel { flex:1 1 280px; max-width:360px; }
+  .panel h2 { font-size:1.05rem; margin:0 0 10px; }
+  #cardqr { display:inline-block; background:#fff; padding:14px; border-radius:14px; border:4px solid var(--line); }
+  #reader { width:100%; border-radius:14px; overflow:hidden; }
+  #result { margin:24px auto 0; max-width:760px; min-height:130px; font-size:2.2rem; font-weight:700; line-height:1.5; }
   #result.ok { color:var(--ok); }
-  #result.ng { color:var(--ng); font-size:1.4rem; }
-  #result small { display:block; font-size:1rem; font-weight:400; color:var(--ink); }
+  #result.ng { color:var(--ng); font-size:1.7rem; }
+  #result small { display:block; font-size:1.2rem; font-weight:400; color:var(--ink); margin-top:6px; }
 </style>
 </head>
 <body>
-<h1>QRをカメラにかざしてください</h1>
-<div id="reader"></div>
+<p class="lead">ご来院ありがとうございます。<br>画面のQRコードを読み取り診察券を表示し読み込ませるか、<br>受付スタッフにお声がけください。</p>
+
+<div class="row">
+  <section class="panel">
+    <h2>スマホで読み取ると診察券が開きます</h2>
+    <div id="cardqr"></div>
+  </section>
+  <section class="panel">
+    <h2>診察券のQRをここにかざしてください</h2>
+    <div id="reader"></div>
+  </section>
+</div>
+
 <div id="result" aria-live="polite"></div>
+
 <script>
   // ★ ここをGASのウェブアプリURLに書き換える
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbyabQizJSrZtevfhONNdnmJ-cKIPk9V5YVgeov1YtWasCXbY4VugYDpL-eB_b5i7t85Zw/exec';
+
+  // 診察券ページ(同じフォルダの card.html)のURLをQRにして表示する
+  var CARD_URL = new URL('card.html', location.href).href;
+  new QRCode(document.getElementById('cardqr'), { text: CARD_URL, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
 
   // スタッフキーは初回のみ「scan.html#key=○○○」で開くと端末に保存される
   var m = location.hash.match(/key=([^&]+)/);
@@ -36,6 +57,7 @@
   var resultEl = document.getElementById('result');
 
   function show(cls, html) { resultEl.className = cls; resultEl.innerHTML = html; }
+  function fail(msg) { show('ng', msg + '<small>受付スタッフにお声がけください</small>'); }
 
   async function onScan(text) {
     if (busy) return;
@@ -43,17 +65,18 @@
     try {
       var res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'scan', token: text, key: STAFF_KEY }) });
       var data = await res.json();
-      if (data.ok) show('ok', '受付しました<small>診察券番号 ' + data.number + '</small>');
-      else show('ng', data.error);
+      if (data.ok) show('ok', '受付しました<small>診察券番号 ' + data.number + '</small><small>待合室でお待ちください</small>');
+      else fail(data.error);
     } catch (e) {
-      show('ng', '通信できませんでした。もう一度かざしてください');
+      fail('通信できませんでした');
     }
-    setTimeout(function () { busy = false; show('', ''); }, 4000);
+    setTimeout(function () { busy = false; show('', ''); }, 5000);
   }
 
   var scanner = new Html5Qrcode('reader');
-  scanner.start({ facingMode: 'user' }, { fps: 10, qrbox: 260 }, onScan)
-    .catch(function () { show('ng', 'カメラを開けません。ブラウザのカメラ許可を確認してください'); });
+  scanner.start({ facingMode: 'user' }, { fps: 10, qrbox: 240 }, onScan)
+    .catch(function () { fail('カメラを開けません'); });
 </script>
 </body>
 </html>
+
